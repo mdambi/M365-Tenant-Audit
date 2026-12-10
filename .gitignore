@@ -1,0 +1,13 @@
+# Audit output contains tenant data - never commit it
+M365-Tenant-Audit/
+audit-*/
+*.csv
+*.json
+Audit-Summary.html
+raw/
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
