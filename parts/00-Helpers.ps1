@@ -99,9 +99,28 @@ function Get-Col($row, [string[]]$Names) {
 
 function Get-UsageReport([string]$Cmdlet, [string]$Name) {
     if ($script:Usage.ContainsKey($Name)) { return $script:Usage[$Name] }
+    $restFn = @{
+        'mailbox-usage'       = 'getMailboxUsageDetail'
+        'onedrive-usage'      = 'getOneDriveUsageAccountDetail'
+        'sharepoint-usage'    = 'getSharePointSiteUsageDetail'
+        'teams-user-activity' = 'getTeamsUserActivityUserDetail'
+    }[$Name]
     $file = Join-Path $script:Out "raw\$Name.csv"
-    & $Cmdlet -Period D180 -OutFile $file
-    $rows = @(Import-Csv -Path $file)
+    $rows = @()
+    try {
+        # 1) module cmdlet
+        try { & $Cmdlet -Period D180 -OutFile $file -ErrorAction Stop } catch { Write-Verbose "cmdlet failed: $($_.Exception.Message)" }
+        # 2) REST fallback
+        if (-not (Test-Path $file) -and $restFn) {
+            Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/reports/$restFn(period='D180')" -OutputFilePath $file -ErrorAction Stop
+        }
+        if (Test-Path $file) { $rows = @(Import-Csv -Path $file) }
+        else { Write-Warn "  No '$Name' report data returned (new/demo tenant, or the report is not ready yet - can take 24-48h)." }
+    }
+    catch {
+        Write-Warn "  Could not get '$Name' report: $($_.Exception.Message)"
+        $script:Errors.Add([pscustomobject]@{ Section = "Usage report: $Name"; Error = $_.Exception.Message })
+    }
     $script:Usage[$Name] = $rows
     $rows
 }
