@@ -79,3 +79,13 @@ The script only reads, except the optional report-concealment toggle, which it r
 ## License
 
 MIT
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Get-MgOrganization : One or more errors occurred` | Re-run with `-DisableWAM`, or `-UseDeviceCode`. Then update modules (below). |
+| Sign-in window never appears | It may be behind other windows (WAM). Use `-UseDeviceCode`. |
+| Mixed Graph module versions | `Uninstall-Module Microsoft.Graph* -AllVersions -Force` in a fresh session, then `Install-Module Microsoft.Graph -Scope CurrentUser -Force` |
+| "Scopes not granted" warning | A Global Admin must approve the consent prompt; affected sections are skipped and logged to `audit-errors.csv` |
+| Report data doesn't match users | Run with `-DisableReportConcealment` |
