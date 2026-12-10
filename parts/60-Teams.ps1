@@ -8,12 +8,12 @@ if ($Modules -contains 'Teams') {
         $i = 0
         foreach ($t in $teamGroups) {
             $i++; if ($i % 25 -eq 0) { Write-Host "    team $i/$($teamGroups.Count)" }
-            $owners = @(Try-Get { Get-MgGroupOwner -GroupId $t.Id -All })
-            $ownerUpns = @($owners | ForEach-Object { $_.AdditionalProperties['userPrincipalName'] } | Where-Object { $_ })
+            $owners = @(Try-Get { Get-MgGroupOwner -GroupId $t.Id -All } | Where-Object { $_ })
+            $ownerUpns = @($owners | Where-Object { $_.AdditionalProperties } | ForEach-Object { $_.AdditionalProperties['userPrincipalName'] } | Where-Object { $_ })
             $inScope = (-not $Domain.Count) -or (Test-InScope $t.Mail) -or (@($ownerUpns | Where-Object { Test-InScope $_ }).Count -gt 0)
             if (-not $inScope) { continue }
             $members = Try-Get { Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/v1.0/groups/$($t.Id)/members/`$count" -Headers @{ ConsistencyLevel = 'eventual' } }
-            $ch = @(Try-Get { Get-MgTeamChannel -TeamId $t.Id -All })
+            $ch = @(Try-Get { Get-MgTeamChannel -TeamId $t.Id -All } | Where-Object { $_ })
             $rows.Add([pscustomobject]@{
                     Team = $t.DisplayName; Id = $t.Id; Mail = $t.Mail; Visibility = $t.Visibility; Created = $t.CreatedDateTime
                     Owners = ($ownerUpns -join ';'); OwnerCount = $ownerUpns.Count; MemberCount = $members
