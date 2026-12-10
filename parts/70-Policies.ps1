@@ -60,7 +60,7 @@ if ($Modules -contains 'Policies') {
 
     Invoke-Section 'Admin roles' {
         $rows = foreach ($r in (Get-MgDirectoryRole -All)) {
-            foreach ($m in (Try-Get { Get-MgDirectoryRoleMember -DirectoryRoleId $r.Id -All })) {
+            foreach ($m in @(Try-Get { Get-MgDirectoryRoleMember -DirectoryRoleId $r.Id -All } | Where-Object { $_ -and $_.AdditionalProperties })) {
                 [pscustomobject]@{ Role = $r.DisplayName; Member = $m.AdditionalProperties['userPrincipalName']; Name = $m.AdditionalProperties['displayName']; ObjectType = $m.AdditionalProperties['@odata.type'] -replace '#microsoft.graph.', '' }
             }
         }
