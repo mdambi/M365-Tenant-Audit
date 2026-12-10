@@ -23,6 +23,8 @@
 .PARAMETER DisableReportConcealment  Temporarily turns off "conceal user names" in M365 usage reports
                            (needed to get real UPNs) and restores it afterwards. Needs Global/Reports admin.
 .PARAMETER TenantId        Optional tenant ID/domain for Connect-MgGraph (useful for partner/GDAP access).
+.PARAMETER UseDeviceCode   Sign in with a device code (browser on any device) instead of the pop-up.
+.PARAMETER DisableWAM      Turn off Windows Account Manager sign-in (fixes many 'One or more errors occurred' failures).
 
 .EXAMPLE
     .\Invoke-M365TenantAudit.ps1 -OutputPath C:\Audits
@@ -48,7 +50,9 @@ param(
     [switch]$IncludeSPODetail,
     [switch]$IncludeTeamsPolicies,
     [switch]$DisableReportConcealment,
-    [string]$TenantId
+    [string]$TenantId,
+    [switch]$UseDeviceCode,
+    [switch]$DisableWAM
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,15 +85,30 @@ $scopes = @(
 if ($DisableReportConcealment) { $scopes += 'ReportSettings.ReadWrite.All' } else { $scopes += 'ReportSettings.Read.All' }
 
 Write-Step 'Connecting to Microsoft Graph'
-$cp = @{ Scopes = $scopes; NoWelcome = $true }
+if ($DisableWAM) { try { Set-MgGraphOption -DisableLoginByWAM $true } catch { Write-Warn 'Set-MgGraphOption unavailable - update Microsoft.Graph.Authentication.' } }
+$cp = @{ Scopes = $scopes; NoWelcome = $true; ContextScope = 'Process' }
 if ($TenantId) { $cp.TenantId = $TenantId }
-Connect-MgGraph @cp | Out-Null
+if ($UseDeviceCode) { $cp.UseDeviceAuthentication = $true }
+try { Connect-MgGraph @cp | Out-Null }
+catch {
+    $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+    throw "Graph sign-in failed: $($e.Message)`nTry -DisableWAM or -UseDeviceCode, and check module versions (see README troubleshooting)."
+}
+$ctx = Get-MgContext
+if (-not $ctx) { throw 'Not connected to Microsoft Graph.' }
+Write-Host "    Signed in as $($ctx.Account) | Tenant $($ctx.TenantId)"
+$missingScopes = @($scopes | Where-Object { $ctx.Scopes -notcontains $_ })
+if ($missingScopes.Count) { Write-Warn "Scopes not granted (related sections may fail): $($missingScopes -join ', ')" }
 
 $connected = @{ Exo = $false; Spo = $false; Teams = $false }
 $concealmentChanged = $false
 
 try {
-    $org = Get-MgOrganization | Select-Object -First 1
+    try { $org = Get-MgOrganization | Select-Object -First 1 }
+    catch {
+        $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+        throw "Get-MgOrganization failed: $($e.Message)"
+    }
     $initialDomain = ($org.VerifiedDomains | Where-Object { $_.IsInitial }).Name
     $tenantPrefix = $initialDomain -replace '\.onmicrosoft\.com$', ''
     Write-Host "    Tenant: $($org.DisplayName) ($($org.Id)) | Initial domain: $initialDomain"
@@ -152,8 +171,9 @@ try {
     $enc = { param($s) [System.Net.WebUtility]::HtmlEncode("$s") }
     $frag = {
         param($rows)
-        if (-not $rows -or @($rows).Count -eq 0) { return '<p><em>None</em></p>' }
-        (@($rows) | ConvertTo-Html -Fragment) -join "`n"
+        $list = @($rows | ForEach-Object { $_ })
+        if ($list.Count -eq 0) { return '<p><em>None</em></p>' }
+        ($list | ConvertTo-Html -Fragment) -join "`n"
     }
     $sorted = @($script:Findings | Sort-Object { switch ($_.Severity) { 'High' { 0 } 'Medium' { 1 } 'Low' { 2 } default { 3 } } }, Area)
     $skuFile = Join-Path $script:Out '01-license-skus.csv'
