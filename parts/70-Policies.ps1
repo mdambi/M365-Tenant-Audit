@@ -87,7 +87,7 @@ if ($Modules -contains 'Policies') {
         $conf = @(Get-MgDeviceManagementDeviceConfiguration -All)
         Export-Both '65-intune-compliance-policies' $comp
         Export-Both '65-intune-config-profiles' $conf
-        $dev = @(Get-MgDeviceManagementManagedDevice -All -Property id, deviceName, operatingSystem, osVersion, complianceState, userPrincipalName, managementAgent, enrolledDateTime, joinType)
+        $dev = @(Get-MgDeviceManagementManagedDevice -All -Property id, deviceName, operatingSystem, osVersion, complianceState, userPrincipalName, managementAgent, enrolledDateTime)
         Export-Csv2 '65-intune-managed-devices' ($dev | Where-Object { (-not $Domain.Count) -or (Test-InScope $_.UserPrincipalName) } |
             Select-Object DeviceName, OperatingSystem, OsVersion, ComplianceState, UserPrincipalName, ManagementAgent, EnrolledDateTime)
         Add-Finding 'Intune' 'High' 'Intune compliance + configuration policies' ($comp.Count + $conf.Count) 'Export/import via Intune tenant-to-tenant tooling; devices must be re-enrolled.'
