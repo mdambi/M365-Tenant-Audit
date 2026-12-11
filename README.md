@@ -20,7 +20,14 @@ Output: CSV + JSON per dataset and `Audit-Summary.html` with severity-ranked fin
 ## Repo layout
 
 ```
-Invoke-M365TenantAudit.ps1     entry point
+Invoke-M365TenantAudit.ps1     step 1: collects the audit data
+New-M365AuditReport.ps1        step 2: builds the assessment report from that data
+report/                        report engine (checks, charts, HTML)
+  Checks.ps1                   scored checks, thresholds and recommendations (edit here)
+  Charts.ps1
+  Html.ps1
+tools/
+  New-SampleAuditData.ps1      fake audit data to preview the report without a tenant
 parts/
   00-Helpers.ps1               shared helpers
   10-Licensing-Users.ps1
@@ -32,6 +39,33 @@ parts/
   70-Policies.ps1
 ```
 Always run the entry point; the parts are dot-sourced and rely on its connections.
+
+## Assessment report (step 2)
+
+After the audit finishes, turn its output into a client-ready report. It reads the audit folder only - no sign-in, so it can run offline.
+
+```powershell
+# Assessment with dashboard, findings, roadmap and business case
+.\New-M365AuditReport.ps1 -CustomerName "Contoso Ltd" -PreparedBy "Your Company" -Open
+
+# Tenant-to-tenant migration: adds readiness, wave plan and migration cost estimate
+.\New-M365AuditReport.ps1 -AuditPath C:\Audits\audit-20261210-1159 -Scenario T2T-Migration -TargetTenant fabrikam.onmicrosoft.com -PriceFile .\prices.csv
+```
+
+Produces `M365-Assessment-Report.html` (self-contained; use Print > Save as PDF), `remediation-plan.csv` (roadmap with owner and target-date columns), `migration-waves.csv` (per-user wave assignment) and `report-summary.json`.
+
+| Section | Contents |
+|---|---|
+| Executive summary | Overall score, key messages, top risks |
+| Dashboard | Score per area, license usage, data volumes, user composition |
+| Findings | ~35 checks across Identity, Licensing, Messaging, Data, Collaboration and Governance with recommendations |
+| Migration readiness | Complexity flags, largest mailboxes/OneDrive/sites, wave plan, migration track (T2T scenario) |
+| Roadmap | Open findings in 0-30, 30-90 and 90-180 day phases |
+| Business case | License savings, remediation and migration effort, payback, assumptions |
+
+Parameters: `-Scenario` (Assessment, T2T-Migration, Security), `-EngineerRate`, `-Currency`, `-PriceFile` (CSV `SkuPartNumber,PricePerUserMonth`), `-WaveSize`, `-InactiveDays`, `-OutputPath`. To preview without a tenant: `.\tools\New-SampleAuditData.ps1 -OutputPath C:\Audits\audit-sample`.
+
+Prices and effort hours are **indicative**. Replace the prices with the customer's agreement pricing and adjust thresholds and hours in `report/Checks.ps1` and the script header before quoting figures.
 
 ## Requirements
 
